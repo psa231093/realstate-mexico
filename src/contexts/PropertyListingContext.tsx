@@ -1,7 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
+import React, { createContext, useCallback, useContext, useRef, useState, useEffect } from "react";
 
 export interface PropertyPhoto {
   url: string;
@@ -10,6 +9,8 @@ export interface PropertyPhoto {
 }
 
 export interface PropertyListingData {
+  draftId?: string;
+
   // Step 1: Address
   street?: string;
   exteriorNumber?: string;
@@ -70,25 +71,18 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
   const [data, setData] = useState<PropertyListingData>({});
   const [currentStep, setCurrentStep] = useState(1);
   const [isPublishing, setIsPublishing] = useState(false);
-  const supabase = createClient();
+  const publishing = useRef(false);
 
   // Load draft from localStorage on mount
   useEffect(() => {
     loadDraft();
   }, []);
 
-  // Auto-save draft whenever data changes
-  useEffect(() => {
-    if (Object.keys(data).length > 0) {
-      saveDraft();
-    }
-  }, [data]);
-
   const updateData = (newData: Partial<PropertyListingData>) => {
     setData((prev) => ({ ...prev, ...newData }));
   };
 
-  const saveDraft = () => {
+  const saveDraft = useCallback(() => {
     try {
       // Save to localStorage but exclude File objects (they can't be serialized)
       const dataToSave = {
@@ -99,7 +93,11 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
     } catch (error) {
       console.error("Failed to save draft:", error);
     }
-  };
+  }, [data, currentStep]);
+
+  useEffect(() => {
+    if (Object.keys(data).length > 0) saveDraft();
+  }, [data, saveDraft]);
 
   const loadDraft = () => {
     try {
@@ -145,26 +143,27 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
   };
 
   const publishListing = async (): Promise<{ id: string; slug: string }> => {
+    if (publishing.current) throw new Error("La publicación está en curso.");
+    publishing.current = true;
     setIsPublishing(true);
 
     try {
-      // Check authentication
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        throw new Error("Debes iniciar sesión para publicar");
-      }
-
-      // Upload any photos that haven't been uploaded yet
+      const draftId = data.draftId ?? crypto.randomUUID();
+      updateData({ draftId });
       const uploadedPhotos: string[] = [];
-      if (data.photos && data.photos.length > 0) {
-        for (const photo of data.photos) {
-          if (photo.isUploaded) {
-            uploadedPhotos.push(photo.url);
-          } else if (photo.file) {
-            const uploaded = await uploadPhoto(photo.file);
-            uploadedPhotos.push(uploaded.url);
-          }
+      for (const photo of data.photos || []) {
+        if (photo.isUploaded) {
+          uploadedPhotos.push(photo.url);
+          continue;
         }
+        let file = photo.file;
+        if (!file && photo.url.startsWith("data:image/")) {
+          const blob = await (await fetch(photo.url)).blob();
+          file = new File([blob], "foto." + blob.type.split("/")[1], { type: blob.type });
+        }
+        if (!file) throw new Error("Vuelve a seleccionar la foto antes de publicar.");
+        const uploaded = await uploadPhoto(file);
+        uploadedPhotos.push(uploaded.url);
       }
 
       // Generate title from property details
@@ -172,6 +171,13 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
 
       // Prepare property data for API
       const propertyData = {
+        draftId,
+        images: uploadedPhotos,
+        contactName: data.contactName,
+        contactEmail: data.contactEmail,
+        contactPhone: data.contactPhone,
+        preferredContact: data.preferredContact,
+        availableShowingTimes: data.availableShowingTimes,
         title,
         description: data.description || "",
         type: data.type,
@@ -189,7 +195,7 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
         municipality: data.municipality,
         state: data.state,
         postalCode: data.postalCode,
-        amenities: data.amenities ? { items: data.amenities } : null,
+        amenities: data.amenities ?? [],
         mainImageUrl: uploadedPhotos.length > 0
           ? uploadedPhotos[data.mainPhotoIndex || 0]
           : null,
@@ -205,6 +211,7 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
         body: JSON.stringify(propertyData),
       });
 
+      if (response.status === 401) throw new Error("Debes iniciar sesión para publicar.");
       if (!response.ok) {
         const error = await response.json();
         throw new Error(error.error || "Error al publicar la propiedad");
@@ -212,31 +219,12 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
 
       const property = await response.json();
 
-      // Add images to property if we have any
-      if (uploadedPhotos.length > 0) {
-        const imagesResponse = await fetch(`/api/properties/${property.id}/images`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            images: uploadedPhotos.map((url, index) => ({
-              url,
-              alt: `${title} - Imagen ${index + 1}`,
-            })),
-          }),
-        });
-
-        if (!imagesResponse.ok) {
-          console.error("Error adding images to property");
-        }
-      }
-
       // Clear draft after successful publish
       clearDraft();
 
       return { id: property.id, slug: property.slug };
     } finally {
+      publishing.current = false;
       setIsPublishing(false);
     }
   };

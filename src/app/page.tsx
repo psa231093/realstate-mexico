@@ -6,62 +6,6 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
 
-// Fallback sample data for when database is empty
-const fallbackProperties = [
-  {
-    id: "sample-1",
-    slug: "casa-polanco-cdmx",
-    title: "Hermosa Casa en Polanco",
-    price: 12500000,
-    bedrooms: 4,
-    bathrooms: 3.5,
-    area: 350,
-    imageUrl: "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800",
-    address: "Polanco, Miguel Hidalgo, Ciudad de M\u00e9xico, 11560",
-    status: "VENTA",
-    badge: "Destacada",
-  },
-  {
-    id: "sample-2",
-    slug: "departamento-condesa",
-    title: "Departamento Moderno Condesa",
-    price: 4500000,
-    bedrooms: 2,
-    bathrooms: 2,
-    area: 120,
-    imageUrl: "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800",
-    address: "Condesa, Cuauht\u00e9moc, Ciudad de M\u00e9xico, 06140",
-    status: "VENTA",
-    badge: "Nueva",
-  },
-  {
-    id: "sample-3",
-    slug: "casa-santa-fe",
-    title: "Casa en Santa Fe",
-    price: 18900000,
-    bedrooms: 5,
-    bathrooms: 4,
-    area: 450,
-    imageUrl: "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800",
-    address: "Santa Fe, Cuajimalpa, Ciudad de M\u00e9xico, 05348",
-    status: "VENTA",
-    badge: "Premium",
-  },
-  {
-    id: "sample-4",
-    slug: "casa-coyoacan",
-    title: "Casa Colonial Coyoac\u00e1n",
-    price: 8750000,
-    bedrooms: 3,
-    bathrooms: 2.5,
-    area: 280,
-    imageUrl: "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800",
-    address: "Coyoac\u00e1n, Ciudad de M\u00e9xico, 04100",
-    status: "VENTA",
-    badge: "Destacada",
-  },
-];
-
 async function getProperties() {
   try {
     const supabase = await createClient();
@@ -95,11 +39,11 @@ async function getProperties() {
       console.error("Supabase error:", JSON.stringify(error, null, 2));
       console.error("Error code:", error.code);
       console.error("Error message:", error.message);
-      return fallbackProperties;
+      return null;
     }
 
     if (!properties || properties.length === 0) {
-      return fallbackProperties;
+      return [];
     }
 
     return properties.map((property) => ({
@@ -117,7 +61,7 @@ async function getProperties() {
     }));
   } catch (error) {
     console.error("Error fetching properties:", error);
-    return fallbackProperties;
+    return null;
   }
 }
 
@@ -153,7 +97,9 @@ export default async function Home() {
 
           {/* Property Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {properties.map((property) => (
+            {properties === null && <p>No se pudieron cargar las propiedades.</p>}
+            {properties?.length === 0 && <p>Aún no hay propiedades publicadas.</p>}
+            {properties?.map((property) => (
               <PropertyCard key={property.id} {...property} />
             ))}
           </div>

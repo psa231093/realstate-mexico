@@ -1,27 +1,11 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useListingSearch } from "./useListingSearch";
+import { PROPERTY_TYPE_LABELS } from "@/constants/property-types";
 import { Search, X, ChevronDown, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useAuth } from "@/contexts/AuthContext";
-
-interface PropertySearchBarProps {
-  initialStatus?: "VENTA" | "RENTA";
-  onFiltersChange?: (filters: SearchFilters) => void;
-  onSaveSearch?: () => void;
-}
-
-export interface SearchFilters {
-  location: string;
-  status: "VENTA" | "RENTA";
-  priceMin: number | null;
-  priceMax: number | null;
-  bedrooms: number | null;
-  bathrooms: number | null;
-  propertyTypes: string[];
-}
 
 const PRICE_OPTIONS = [
   { label: "Sin minimo", value: null },
@@ -66,33 +50,17 @@ const BATHROOM_OPTIONS = [
   { label: "4+", value: 4 },
 ];
 
-const PROPERTY_TYPES = [
-  { label: "Casa", value: "CASA" },
-  { label: "Departamento", value: "DEPARTAMENTO" },
-  { label: "Terreno", value: "TERRENO" },
-  { label: "Local Comercial", value: "LOCAL" },
-  { label: "Oficina", value: "OFICINA" },
-  { label: "Bodega", value: "BODEGA" },
-];
+const PROPERTY_TYPES = Object.entries(PROPERTY_TYPE_LABELS).map(([value, label]) => ({ value, label }));
 
-export function PropertySearchBar({
-  initialStatus = "VENTA",
-  onFiltersChange,
-  onSaveSearch,
-}: PropertySearchBarProps) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const { user } = useAuth();
-
-  const [location, setLocation] = useState(searchParams.get("q") || "");
-  const [status, setStatus] = useState<"VENTA" | "RENTA">(
-    (searchParams.get("status") as "VENTA" | "RENTA") || initialStatus
-  );
-  const [priceMin, setPriceMin] = useState<number | null>(null);
-  const [priceMax, setPriceMax] = useState<number | null>(null);
-  const [bedrooms, setBedrooms] = useState<number | null>(null);
-  const [bathrooms, setBathrooms] = useState<number | null>(null);
-  const [propertyTypes, setPropertyTypes] = useState<string[]>([]);
+export function PropertySearchBar() {
+  const { params, change } = useListingSearch();
+  const location = params.get("search") || "";
+  const status = params.get("status");
+  const priceMin = Number(params.get("minPrice")) || null;
+  const priceMax = Number(params.get("maxPrice")) || null;
+  const bedrooms = Number(params.get("minBedrooms")) || null;
+  const bathrooms = Number(params.get("minBathrooms")) || null;
+  const propertyTypes = params.get("type")?.split(",") || [];
 
   // Dropdown states
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
@@ -114,46 +82,13 @@ export function PropertySearchBar({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [activeDropdown]);
 
-  // Notify parent of filter changes
-  useEffect(() => {
-    if (onFiltersChange) {
-      onFiltersChange({
-        location,
-        status,
-        priceMin,
-        priceMax,
-        bedrooms,
-        bathrooms,
-        propertyTypes,
-      });
-    }
-  }, [location, status, priceMin, priceMax, bedrooms, bathrooms, propertyTypes, onFiltersChange]);
-
-  const handleSearch = () => {
-    const params = new URLSearchParams();
-    if (location) params.set("q", location);
-    if (status) params.set("status", status);
-    if (priceMin) params.set("priceMin", priceMin.toString());
-    if (priceMax) params.set("priceMax", priceMax.toString());
-    if (bedrooms) params.set("bedrooms", bedrooms.toString());
-    if (bathrooms) params.set("bathrooms", bathrooms.toString());
-    if (propertyTypes.length > 0) params.set("types", propertyTypes.join(","));
-
-    router.push(`/propiedades?${params.toString()}`);
-  };
-
-  const handleClearLocation = () => {
-    setLocation("");
-  };
-
   const toggleDropdown = (name: string) => {
     setActiveDropdown(activeDropdown === name ? null : name);
   };
 
   const togglePropertyType = (type: string) => {
-    setPropertyTypes((prev) =>
-      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]
-    );
+    const types = propertyTypes.includes(type) ? propertyTypes.filter(t => t !== type) : [...propertyTypes, type];
+    change({ type: types.join(",") });
   };
 
   const formatPrice = (value: number | null) => {
@@ -188,14 +123,6 @@ export function PropertySearchBar({
     return `${propertyTypes.length} tipos`;
   };
 
-  const handleSaveSearch = () => {
-    if (!user) {
-      // Could trigger auth modal here
-      return;
-    }
-    onSaveSearch?.();
-  };
-
   return (
     <div className="bg-card border-b border-border">
       <div className="container mx-auto px-4 py-3">
@@ -206,25 +133,21 @@ export function PropertySearchBar({
               type="text"
               placeholder="Ciudad, colonia o codigo postal"
               value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+              onChange={(e) => change({ search: e.target.value })}
+
               className="pl-4 pr-16 h-10 bg-background"
             />
             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
               {location && (
                 <button
-                  onClick={handleClearLocation}
+                  aria-label="Borrar ubicación"
+                  onClick={() => change({ search: null })}
                   className="p-1 hover:bg-muted rounded-full"
                 >
                   <X className="h-4 w-4 text-muted-foreground" />
                 </button>
               )}
-              <button
-                onClick={handleSearch}
-                className="p-1 hover:bg-muted rounded-full"
-              >
-                <Search className="h-4 w-4 text-muted-foreground" />
-              </button>
+              <Search aria-hidden className="h-4 w-4 text-muted-foreground" />
             </div>
           </div>
 
@@ -246,7 +169,7 @@ export function PropertySearchBar({
                 <button
                   className={`w-full px-4 py-2 text-left text-sm hover:bg-muted flex items-center justify-between ${status === "VENTA" ? "text-primary font-medium" : ""}`}
                   onClick={() => {
-                    setStatus("VENTA");
+                    change({ status: "VENTA" });
                     setActiveDropdown(null);
                   }}
                 >
@@ -256,7 +179,7 @@ export function PropertySearchBar({
                 <button
                   className={`w-full px-4 py-2 text-left text-sm hover:bg-muted flex items-center justify-between ${status === "RENTA" ? "text-primary font-medium" : ""}`}
                   onClick={() => {
-                    setStatus("RENTA");
+                    change({ status: "RENTA" });
                     setActiveDropdown(null);
                   }}
                 >
@@ -287,7 +210,7 @@ export function PropertySearchBar({
                     <label className="text-xs text-muted-foreground mb-1 block">Minimo</label>
                     <select
                       value={priceMin ?? ""}
-                      onChange={(e) => setPriceMin(e.target.value ? Number(e.target.value) : null)}
+                      onChange={(e) => change({ minPrice: e.target.value })}
                       className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm"
                     >
                       {PRICE_OPTIONS.map((opt) => (
@@ -301,7 +224,7 @@ export function PropertySearchBar({
                     <label className="text-xs text-muted-foreground mb-1 block">Maximo</label>
                     <select
                       value={priceMax ?? ""}
-                      onChange={(e) => setPriceMax(e.target.value ? Number(e.target.value) : null)}
+                      onChange={(e) => change({ maxPrice: e.target.value })}
                       className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm"
                     >
                       {PRICE_MAX_OPTIONS.map((opt) => (
@@ -349,7 +272,7 @@ export function PropertySearchBar({
                             ? "bg-primary text-primary-foreground border-primary"
                             : "border-input hover:bg-muted"
                         }`}
-                        onClick={() => setBedrooms(opt.value)}
+                        onClick={() => change({ minBedrooms: opt.value, bedroomGroups: null })}
                       >
                         {opt.label}
                       </button>
@@ -367,7 +290,7 @@ export function PropertySearchBar({
                             ? "bg-primary text-primary-foreground border-primary"
                             : "border-input hover:bg-muted"
                         }`}
-                        onClick={() => setBathrooms(opt.value)}
+                        onClick={() => change({ minBathrooms: opt.value, bathroomGroups: null })}
                       >
                         {opt.label}
                       </button>

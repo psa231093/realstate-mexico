@@ -37,20 +37,8 @@ export async function GET(
           state,
           municipality
         ),
-        Buyer:buyerId (
-          id,
-          name,
-          email,
-          avatarUrl,
-          phone
-        ),
-        Seller:sellerId (
-          id,
-          name,
-          email,
-          avatarUrl,
-          phone
-        )
+        Buyer:PublicProfile!Conversation_buyerId_fkey (id, name, avatarUrl, sellerType),
+        Seller:PublicProfile!Conversation_sellerId_fkey (id, name, avatarUrl, sellerType)
       `)
       .eq("id", conversationId)
       .single();

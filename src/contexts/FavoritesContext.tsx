@@ -21,6 +21,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     const stored = localStorage.getItem("favorites");
     if (stored) {
       try {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydrate browser-only preferences after SSR.
         setFavorites(JSON.parse(stored));
       } catch (e) {
         console.error("Error loading favorites:", e);

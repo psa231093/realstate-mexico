@@ -12,7 +12,7 @@ interface SavedSearch {
   id: string;
   name: string;
   criteria: {
-    type?: string[];
+    type?: string | string[];
     status?: string;
     state?: string;
     municipality?: string;
@@ -83,7 +83,7 @@ export default function SavedSearchesPage() {
     const parts: string[] = [];
 
     if (criteria.type?.length) {
-      parts.push(criteria.type.join(", "));
+      parts.push(String(criteria.type).split(",").join(", "));
     }
     if (criteria.status) {
       parts.push(criteria.status === "VENTA" ? "En venta" : "En renta");
@@ -109,13 +109,12 @@ export default function SavedSearchesPage() {
 
   const buildSearchUrl = (criteria: SavedSearch["criteria"]) => {
     const params = new URLSearchParams();
-    if (criteria.type?.length) params.set("type", criteria.type.join(","));
-    if (criteria.status) params.set("status", criteria.status);
-    if (criteria.state) params.set("state", criteria.state);
-    if (criteria.municipality) params.set("municipality", criteria.municipality);
-    if (criteria.minPrice) params.set("minPrice", criteria.minPrice.toString());
-    if (criteria.maxPrice) params.set("maxPrice", criteria.maxPrice.toString());
-    if (criteria.minBedrooms) params.set("minBedrooms", criteria.minBedrooms.toString());
+    for (const [key, value] of Object.entries(criteria)) {
+      if (value == null || value === "") continue;
+      // Legacy saved searches stored exact bedroom selections as an array.
+      const param = key === "bedrooms" && Array.isArray(value) ? "bedroomGroups" : key;
+      params.set(param, String(value));
+    }
     return `/propiedades?${params.toString()}`;
   };
 

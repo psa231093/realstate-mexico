@@ -91,7 +91,7 @@ export function sanitizeSlug(input: string): string {
 export function isValidUUID(id: string): boolean {
   if (!id || typeof id !== "string") return false;
 
-  // UUID v4 regex (also matches cuid which Prisma uses)
+  // Accept UUIDs and older alphanumeric IDs.
   const uuidRegex = /^[a-zA-Z0-9_-]{10,36}$/;
   return uuidRegex.test(id);
 }

@@ -39,7 +39,6 @@ export async function GET() {
         avatarUrl: user.user_metadata?.avatar_url || user.user_metadata?.picture || null,
         phone: null,
         sellerType: null,
-        role: "USER",
       };
 
       const { data: createdProfile, error: createError } = await supabase

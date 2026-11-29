@@ -86,11 +86,7 @@ export async function PATCH(
     }
 
     const { data: user, error: updateError } = await supabase
-      .from("Profile")
-      .update({ role, updatedAt: new Date().toISOString() })
-      .eq("id", id)
-      .select()
-      .single();
+      .rpc("set_profile_role", { target_id: id, new_role: role });
 
     if (updateError) {
       console.error("Error updating user:", updateError);

@@ -50,6 +50,7 @@ interface Property {
 export default function MyPropertiesPage() {
   const { user } = useAuth();
   const [properties, setProperties] = useState<Property[]>([]);
+  const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -59,13 +60,22 @@ export default function MyPropertiesPage() {
   }, [user]);
 
   const fetchProperties = async () => {
+    setErrorMessage("");
     try {
-      const response = await fetch(`/api/properties?ownerId=${user?.id}`);
-      if (response.ok) {
+      const listings: Property[] = [];
+      let page = 1;
+      let totalPages;
+      do {
+        const response = await fetch(`/api/properties?scope=mine&limit=100&page=${page}`);
+        if (!response.ok) throw new Error("No se pudieron cargar tus propiedades.");
         const data = await response.json();
-        setProperties(data.properties || []);
-      }
+        listings.push(...data.properties);
+        totalPages = data.pagination.totalPages;
+        page++;
+      } while (page <= totalPages);
+      setProperties(listings);
     } catch (error) {
+      setErrorMessage("No se pudieron cargar tus propiedades.");
       console.error("Error fetching properties:", error);
     } finally {
       setIsLoading(false);
@@ -73,20 +83,21 @@ export default function MyPropertiesPage() {
   };
 
   const handleToggleActive = async (propertyId: string, currentActive: boolean) => {
+    setErrorMessage("");
     try {
       const response = await fetch(`/api/properties/${propertyId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ active: !currentActive }),
       });
-      if (response.ok) {
-        setProperties((prev) =>
-          prev.map((p) =>
-            p.id === propertyId ? { ...p, active: !currentActive } : p
-          )
-        );
-      }
+      if (!response.ok) throw new Error("No se pudo guardar el cambio.");
+      setProperties((prev) =>
+        prev.map((p) =>
+          p.id === propertyId ? { ...p, active: !currentActive } : p
+        )
+      );
     } catch (error) {
+      setErrorMessage("No se pudo cambiar el estado.");
       console.error("Error toggling property:", error);
     }
   };
@@ -95,14 +106,15 @@ export default function MyPropertiesPage() {
     if (!confirm("¿Estas seguro de que deseas eliminar esta propiedad?")) {
       return;
     }
+    setErrorMessage("");
     try {
       const response = await fetch(`/api/properties/${propertyId}`, {
         method: "DELETE",
       });
-      if (response.ok) {
-        setProperties((prev) => prev.filter((p) => p.id !== propertyId));
-      }
+      if (!response.ok) throw new Error("No se pudo guardar el cambio.");
+      setProperties((prev) => prev.filter((p) => p.id !== propertyId));
     } catch (error) {
+      setErrorMessage("No se pudo eliminar la propiedad.");
       console.error("Error deleting property:", error);
     }
   };
@@ -145,6 +157,7 @@ export default function MyPropertiesPage() {
 
   return (
     <div className="space-y-8">
+      {errorMessage && <p role="alert">{errorMessage}</p>}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -254,7 +267,7 @@ export default function MyPropertiesPage() {
                     {/* Actions */}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon">
+                        <Button variant="ghost" size="icon" aria-label={`Acciones para ${property.title}`}>
                           <MoreVertical className="h-5 w-5" />
                         </Button>
                       </DropdownMenuTrigger>
