@@ -4,6 +4,7 @@ import { checkRateLimit, getClientIP, RATE_LIMITS, rateLimitHeaders } from "@/li
 import { roomGroupFilter } from "@/lib/property-search";
 import { PROPERTY_TYPE_LABELS } from "@/constants/property-types";
 import { sanitizeSearchInput } from "@/lib/security";
+import { validPropertyImages } from "@/lib/property-images";
 
 // GET /api/properties - List properties with filters and pagination
 export async function GET(request: NextRequest) {
@@ -70,7 +71,7 @@ export async function GET(request: NextRequest) {
       if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       query = query.eq("ownerId", user.id);
     } else {
-      query = query.eq("active", true);
+      query = query.eq("active", true).eq("moderated", false);
     }
     for (const [key, column] of [["bedroomGroups", "bedrooms"], ["bathroomGroups", "bathrooms"]] as const) {
       const groups = searchParams.get(key);
@@ -166,8 +167,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    if ((body.images !== undefined && (!Array.isArray(body.images) ||
-        body.images.some((url: unknown) => typeof url !== "string" || !/^https?:\/\//.test(url)))) ||
+    if ((body.images !== undefined && !validPropertyImages(body.images)) ||
         (body.draftId !== undefined && (typeof body.draftId !== "string" ||
           !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.draftId)))) {
       return NextResponse.json({ error: "Galería o identificador inválido" }, { status: 400 });

@@ -1,14 +1,13 @@
 "use client";
 
 import { usePropertyListing, PropertyPhoto } from "@/contexts/PropertyListingContext";
-import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Image as ImageIcon, Upload, Star, X } from "lucide-react";
 import { useState } from "react";
+import { MAX_GALLERY_IMAGES, prepareUpload } from "@/lib/image-upload";
 
 export function PhotosStep() {
-  const { data, updateData, uploadPhoto } = usePropertyListing();
-  const { user } = useAuth();
+  const { data, updateData } = usePropertyListing();
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -21,6 +20,13 @@ export function PhotosStep() {
   };
 
   const handleFiles = async (files: File[]) => {
+    if (isUploading) return;
+    const remaining = Math.max(0, MAX_GALLERY_IMAGES - (data.photos?.length ?? 0));
+    if (files.length > remaining) {
+      alert(`Puedes agregar hasta ${MAX_GALLERY_IMAGES} fotos.`);
+      files = files.slice(0, remaining);
+    }
+    if (!files.length) return;
     setIsUploading(true);
     setUploadProgress(0);
 
@@ -31,7 +37,7 @@ export function PhotosStep() {
         const file = files[i];
 
         // Validate file type
-        if (!file.type.startsWith("image/")) {
+        if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
           continue;
         }
 
@@ -41,30 +47,9 @@ export function PhotosStep() {
           continue;
         }
 
-        if (user) {
-          // User is logged in - upload directly to Supabase
-          try {
-            const uploaded = await uploadPhoto(file);
-            newPhotos.push(uploaded);
-          } catch (error) {
-            console.error("Error uploading image:", error);
-            // Fallback to local preview
-            const base64 = await fileToBase64(file);
-            newPhotos.push({
-              url: base64,
-              file,
-              isUploaded: false,
-            });
-          }
-        } else {
-          // User not logged in - store locally for now
-          const base64 = await fileToBase64(file);
-          newPhotos.push({
-            url: base64,
-            file,
-            isUploaded: false,
-          });
-        }
+        const optimized = await prepareUpload(file, true);
+        const base64 = await fileToBase64(optimized);
+        newPhotos.push({ url: base64, file, isUploaded: false });
 
         setUploadProgress(Math.round(((i + 1) / files.length) * 100));
       }
@@ -103,7 +88,7 @@ export function PhotosStep() {
     e.preventDefault();
     setIsDragging(false);
     const files = Array.from(e.dataTransfer.files).filter((file) =>
-      file.type.startsWith("image/")
+      ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)
     );
     handleFiles(files);
   };
@@ -113,7 +98,8 @@ export function PhotosStep() {
     const updated = currentPhotos.filter((_, i) => i !== index);
     updateData({
       photos: updated,
-      mainPhotoIndex: data.mainPhotoIndex === index ? 0 : data.mainPhotoIndex
+      mainPhotoIndex: data.mainPhotoIndex === index ? 0 :
+        (data.mainPhotoIndex ?? 0) > index ? (data.mainPhotoIndex ?? 0) - 1 : data.mainPhotoIndex
     });
   };
 
@@ -168,7 +154,7 @@ export function PhotosStep() {
         </p>
         <input
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif"
           multiple
           onChange={handleFileInput}
           className="hidden"
@@ -178,7 +164,7 @@ export function PhotosStep() {
         <label htmlFor="file-upload">
           <Button type="button" variant="outline" asChild disabled={isUploading}>
             <span className="cursor-pointer">
-              {isUploading ? "Subiendo..." : "Seleccionar Fotos"}
+              {isUploading ? "Preparando..." : "Seleccionar Fotos"}
             </span>
           </Button>
         </label>
@@ -196,7 +182,7 @@ export function PhotosStep() {
               />
             </div>
             <p className="text-sm text-blue-600 font-medium">
-              Subiendo im&aacute;genes... {uploadProgress}%
+              Preparando im&aacute;genes... {uploadProgress}%
             </p>
           </div>
         )}

@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
         // Set active = true
         result = await supabase
           .from("Property")
-          .update({ active: true, updatedAt: new Date().toISOString() })
+          .update({ active: true, moderated: false, updatedAt: new Date().toISOString() })
           .in("id", propertyIds);
         break;
 
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
         // Set active = false
         result = await supabase
           .from("Property")
-          .update({ active: false, updatedAt: new Date().toISOString() })
+          .update({ active: false, moderated: true, updatedAt: new Date().toISOString() })
           .in("id", propertyIds);
         break;
 

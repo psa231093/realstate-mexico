@@ -20,7 +20,7 @@ const steps = [
 ];
 
 export function PropertyListingWizard() {
-  const { currentStep, setCurrentStep } = usePropertyListing();
+  const { currentStep, setCurrentStep, isEditing } = usePropertyListing();
 
   const CurrentStepComponent = steps[currentStep - 1]?.component;
 
@@ -44,10 +44,10 @@ export function PropertyListingWizard() {
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Publicar Propiedad
+            {isEditing ? "Editar propiedad" : "Publicar Propiedad"}
           </h1>
           <p className="text-gray-600">
-            Complete la información para publicar su propiedad
+            {isEditing ? "Actualiza los datos de tu anuncio" : "Complete la información para publicar su propiedad"}
           </p>
         </div>
 
@@ -125,7 +125,7 @@ export function PropertyListingWizard() {
         {/* Save Draft Notice */}
         <div className="mt-4 text-center">
           <p className="text-sm text-gray-500">
-            Su progreso se guarda automáticamente
+            {isEditing ? "Los cambios se aplican al guardar." : "Su progreso se guarda automáticamente"}
           </p>
         </div>
       </div>

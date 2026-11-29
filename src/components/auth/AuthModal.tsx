@@ -22,11 +22,13 @@ export function AuthModal({
 }: AuthModalProps) {
   const { signInWithGoogle } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
+  const [signInError, setSignInError] = useState(false);
 
   if (!isOpen) return null;
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
+    setSignInError(false);
     try {
       const fullRedirectPath = sellerType
         ? `${redirectPath}?sellerType=${sellerType}`
@@ -35,6 +37,7 @@ export function AuthModal({
     } catch (error) {
       console.error("Error signing in:", error);
       setIsLoading(false);
+      setSignInError(true);
     }
   };
 
@@ -130,7 +133,7 @@ export function AuthModal({
             )}
           </Button>
 
-          {/* Terms */}
+          {signInError && <p role="alert" className="mt-4 text-sm text-red-700">No pudimos conectar con Google. Inténtalo de nuevo.</p>}
           <p className="text-xs text-muted-foreground mt-6">
             Al registrarte, aceptas nuestros{" "}
             <a href="/terminos" className="text-primary hover:underline">

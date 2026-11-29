@@ -206,3 +206,10 @@ npx playwright install chromium
 npm run build
 npm run test:e2e
 ```
+## Supabase Storage maintenance
+
+The daily GitHub Actions workflow reports measured bytes and object counts for every bucket, including objects without size metadata. The default warning threshold is 750,000,000 bytes. Each cleanup run handles up to 200 unreferenced Urbanify WebP uploads that have been untouched for at least seven days. It preserves images linked from a listing, gallery or profile, including inactive and soft-deleted listings. Other buckets and legacy filenames are outside automatic cleanup.
+
+After applying the storage-maintenance migration, configure a GitHub environment named `storage-maintenance` restricted to the default branch. Set `SUPABASE_URL` as an environment variable and `SUPABASE_STORAGE_MAINTENANCE_KEY` as an environment secret using a dedicated Supabase server-side secret for the same project. Optionally set `STORAGE_WARNING_BYTES` in that environment. Run **Supabase storage maintenance** with **Report eligible uploads without deleting them** checked, review the summary, then set the environment variable `STORAGE_CLEANUP_ENABLED` to `true` to enable daily deletion. Until then, scheduled runs report usage and eligible uploads.
+
+The worker deletes file bytes through Supabase Storage, and retries failed deletions on later runs. A superseded browser draft can reference an upload that has expired. Re-select that photo before publishing again. The report measures Storage metadata and should be compared with Supabase billing and quota reports for project-level capacity planning.

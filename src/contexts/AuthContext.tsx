@@ -46,16 +46,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [supabase.auth]);
 
   const signInWithGoogle = async (redirectTo?: string) => {
-    const redirectUrl = redirectTo
-      ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`
-      : `${window.location.origin}/auth/callback`;
+    const redirectUrl = `${window.location.origin}/auth/callback`;
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `urbanify_auth_next=${encodeURIComponent(redirectTo ?? "/")}; Path=/auth/callback; Max-Age=600; SameSite=Lax${secure}`;
 
-    await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
         redirectTo: redirectUrl,
       },
     });
+    if (error) throw error;
   };
 
   const signOut = async () => {

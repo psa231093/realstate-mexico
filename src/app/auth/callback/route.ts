@@ -1,16 +1,23 @@
 import { createClient } from "@/lib/supabase/server";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/";
+  const target = request.cookies.get("urbanify_auth_next")?.value ?? searchParams.get("next") ?? "/";
+  let next = new URL("/", origin);
+  if (target.startsWith("/") && !target.startsWith("//") && !target.includes("\\")) {
+    const candidate = new URL(target, origin);
+    if (candidate.origin === origin) next = candidate;
+  }
 
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      return NextResponse.redirect(`${origin}${next}`);
+      const response = NextResponse.redirect(next);
+      response.cookies.set("urbanify_auth_next", "", { path: "/auth/callback", maxAge: 0 });
+      return response;
     }
   }
 
