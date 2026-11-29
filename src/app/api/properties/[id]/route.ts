@@ -21,16 +21,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           alt,
           order
         ),
-        Profile:ownerId (
-          id,
-          name,
-          email,
-          phone,
-          avatarUrl,
-          sellerType
-        )
+        Profile:PublicProfile!Property_ownerId_fkey (id, name, avatarUrl, sellerType)
       `)
       .eq("id", id)
+      .is("deletedAt", null)
       .single();
 
     if (error || !property) {
@@ -75,6 +69,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       .from("Property")
       .select("ownerId")
       .eq("id", id)
+      .is("deletedAt", null)
       .single();
 
     if (!existingProperty) {
@@ -122,6 +117,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       .from("Property")
       .update(updateData)
       .eq("id", id)
+      .is("deletedAt", null)
       .select(`
         *,
         PropertyImage (
@@ -130,11 +126,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
           alt,
           order
         ),
-        Profile:ownerId (
-          id,
-          name,
-          avatarUrl
-        )
+        Profile:PublicProfile!Property_ownerId_fkey (id, name, avatarUrl, sellerType)
       `)
       .single();
 
@@ -175,6 +167,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       .from("Property")
       .select("ownerId")
       .eq("id", id)
+      .is("deletedAt", null)
       .single();
 
     if (!existingProperty) {
@@ -203,7 +196,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     // Soft delete by setting active to false
     const { error } = await supabase
       .from("Property")
-      .update({ active: false })
+      .update({ active: false, deletedAt: new Date().toISOString() })
       .eq("id", id);
 
     if (error) {

@@ -63,7 +63,6 @@ Urbanify is a comprehensive real estate platform for the Mexican market. After t
   - Ensure all production values are set:
     - `NEXT_PUBLIC_SUPABASE_URL` ✅
     - `NEXT_PUBLIC_SUPABASE_ANON_KEY` ✅
-    - `DATABASE_URL` (verify password URL encoding)
     - `NEXT_PUBLIC_MAPBOX_TOKEN` ✅
     - `TINYPNG_API_KEY` ✅
     - `ANTHROPIC_API_KEY` (for AI features)
@@ -71,7 +70,7 @@ Urbanify is a comprehensive real estate platform for the Mexican market. After t
 
 - [ ] **Database**
   - Verify Supabase project is on paid plan (for production)
-  - Run `npx prisma db push` to sync schema
+  - Apply versioned Supabase SQL migrations following README.md
   - Set up database backups in Supabase dashboard
   - Enable Row Level Security (RLS) policies
 
@@ -147,7 +146,7 @@ Urbanify is a comprehensive real estate platform for the Mexican market. After t
    USING (active = true);
    ```
 
-2. **Create Indexes** (already in Prisma schema)
+2. **Create Indexes** (defined in SQL migrations)
    - Property search indexes
    - User email indexes
    - Conversation participant indexes

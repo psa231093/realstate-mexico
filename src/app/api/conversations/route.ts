@@ -32,18 +32,8 @@ export async function GET(request: NextRequest) {
           title,
           mainImageUrl
         ),
-        Buyer:buyerId (
-          id,
-          name,
-          email,
-          avatarUrl
-        ),
-        Seller:sellerId (
-          id,
-          name,
-          email,
-          avatarUrl
-        )
+        Buyer:PublicProfile!Conversation_buyerId_fkey (id, name, avatarUrl, sellerType),
+        Seller:PublicProfile!Conversation_sellerId_fkey (id, name, avatarUrl, sellerType)
       `)
       .or(`buyerId.eq.${user.id},sellerId.eq.${user.id}`)
       .order("lastMessageAt", { ascending: false, nullsFirst: false });

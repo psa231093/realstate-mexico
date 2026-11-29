@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, RefreshCw, Home } from "lucide-react";
@@ -37,10 +38,10 @@ export default function Error({
             Intentar de nuevo
           </Button>
           <Button variant="outline" asChild>
-            <a href="/">
+            <Link href="/">
               <Home className="h-4 w-4 mr-2" />
               Ir al inicio
-            </a>
+            </Link>
           </Button>
         </div>
 

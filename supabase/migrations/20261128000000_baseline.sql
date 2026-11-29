@@ -1,20 +1,5 @@
--- Urbanify Database Schema for Supabase (Safe Version)
--- This version handles existing objects gracefully
-
--- Drop existing tables if they exist (in reverse order of dependencies)
-DROP TABLE IF EXISTS "Message" CASCADE;
-DROP TABLE IF EXISTS "Conversation" CASCADE;
-DROP TABLE IF EXISTS "Inquiry" CASCADE;
-DROP TABLE IF EXISTS "SavedSearch" CASCADE;
-DROP TABLE IF EXISTS "Favorite" CASCADE;
-DROP TABLE IF EXISTS "PropertyImage" CASCADE;
-DROP TABLE IF EXISTS "Property" CASCADE;
-DROP TABLE IF EXISTS "Profile" CASCADE;
-
--- Drop existing types if they exist
-DROP TYPE IF EXISTS "PropertyType" CASCADE;
-DROP TYPE IF EXISTS "PropertyStatus" CASCADE;
-DROP TYPE IF EXISTS "UserRole" CASCADE;
+-- Urbanify Database Schema for Supabase
+-- Fresh installs only. Existing databases adopt this baseline per README.md.
 
 -- Create ENUMs
 CREATE TYPE "PropertyType" AS ENUM ('CASA', 'DEPARTAMENTO', 'TERRENO', 'LOCAL_COMERCIAL', 'OFICINA', 'BODEGA', 'RANCHO');
@@ -200,6 +185,7 @@ ALTER PUBLICATION supabase_realtime ADD TABLE "Message";
 ALTER PUBLICATION supabase_realtime ADD TABLE "Conversation";
 
 -- Row Level Security (RLS) Policies
+-- Enable RLS on all tables
 ALTER TABLE "Profile" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "Property" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "PropertyImage" ENABLE ROW LEVEL SECURITY;
@@ -295,7 +281,6 @@ CREATE TRIGGER on_auth_user_created
     AFTER INSERT ON auth.users
     FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
--- Grant necessary permissions
-GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+REVOKE ALL ON TABLE public."Profile", public."Property", public."PropertyImage",
+  public."Favorite", public."SavedSearch", public."Inquiry", public."Conversation",
+  public."Message" FROM PUBLIC, anon, authenticated;

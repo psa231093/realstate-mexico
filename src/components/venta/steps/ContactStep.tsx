@@ -28,8 +28,7 @@ export function ContactStep() {
           🔒 Tu privacidad está protegida
         </h4>
         <p className="text-sm text-green-800">
-          Tu información de contacto solo se mostrará a compradores verificados y
-          seriamente interesados. Nunca compartimos tus datos con terceros.
+          Los compradores podrán ver estos datos después de verificar su correo y enviarte un mensaje sobre esta propiedad.
         </p>
       </div>
 

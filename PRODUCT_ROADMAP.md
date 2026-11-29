@@ -327,7 +327,7 @@ Overall: 0% Complete
 ### Security Checklist
 - [ ] Rate limiting on API routes
 - [ ] Input sanitization audit
-- [ ] SQL injection prevention (Prisma helps)
+- [ ] SQL injection prevention with parameterized queries
 - [ ] XSS prevention audit
 - [ ] CSRF protection
 - [ ] Secure headers configuration

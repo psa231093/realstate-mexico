@@ -53,12 +53,7 @@ export async function GET(
         readAt,
         createdAt,
         senderId,
-        Sender:senderId (
-          id,
-          name,
-          email,
-          avatarUrl
-        )
+        Sender:PublicProfile!Message_senderId_fkey (id, name, avatarUrl, sellerType)
       `)
       .eq("conversationId", conversationId)
       .order("createdAt", { ascending: false })
@@ -163,12 +158,7 @@ export async function POST(
         readAt,
         createdAt,
         senderId,
-        Sender:senderId (
-          id,
-          name,
-          email,
-          avatarUrl
-        )
+        Sender:PublicProfile!Message_senderId_fkey (id, name, avatarUrl, sellerType)
       `)
       .single();
 

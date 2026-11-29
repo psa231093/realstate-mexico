@@ -18,6 +18,7 @@ export function WhatsAppButton({
   showText = true,
   className = "",
 }: WhatsAppButtonProps) {
+  if (!property.contactPhone) return null;
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();

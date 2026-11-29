@@ -4,7 +4,7 @@ import { PropertyCard } from "@/components/property/PropertyCard";
 import { PropertyCardCompact } from "@/components/property/PropertyCardCompact";
 import { PropertyMap } from "@/components/map/PropertyMap";
 import { FiltersSidebar } from "@/components/search/FiltersSidebar";
-import { PropertySearchBar, SearchFilters } from "@/components/search/PropertySearchBar";
+import { PropertySearchBar } from "@/components/search/PropertySearchBar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,10 +14,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { LayoutGrid, Map as MapIcon, ChevronDown, SlidersHorizontal, X, Loader2, Bookmark, Check } from "lucide-react";
+import { LayoutGrid, Map as MapIcon, SlidersHorizontal, X, Loader2, Bookmark, Check } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { useState, useMemo, useEffect, useCallback, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useState, useEffect, Suspense } from "react";
+import { useListingSearch } from "@/components/search/useListingSearch";
 
 interface Property {
   id: string;
@@ -44,68 +44,6 @@ interface Property {
   contactEmail?: string;
 }
 
-// Fallback sample data for when database is empty or API fails
-const fallbackProperties: Property[] = [
-  {
-    id: "sample-1",
-    slug: "casa-polanco-cdmx",
-    title: "Hermosa Casa en Polanco",
-    price: 12500000,
-    bedrooms: 4,
-    bathrooms: 3.5,
-    area: 350,
-    imageUrl: "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800",
-    address: "Polanco, Miguel Hidalgo, Ciudad de M\u00e9xico, 11560",
-    status: "VENTA",
-    badge: "Destacada",
-    latitude: 19.4352,
-    longitude: -99.1944,
-  },
-  {
-    id: "sample-2",
-    slug: "departamento-condesa",
-    title: "Departamento Moderno Condesa",
-    price: 4500000,
-    bedrooms: 2,
-    bathrooms: 2,
-    area: 120,
-    imageUrl: "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800",
-    address: "Condesa, Cuauht\u00e9moc, Ciudad de M\u00e9xico, 06140",
-    status: "VENTA",
-    badge: "Nueva",
-    latitude: 19.4111,
-    longitude: -99.1747,
-  },
-  {
-    id: "sample-3",
-    slug: "casa-santa-fe",
-    title: "Casa en Santa Fe",
-    price: 18900000,
-    bedrooms: 5,
-    bathrooms: 4,
-    area: 450,
-    imageUrl: "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800",
-    address: "Santa Fe, Cuajimalpa, Ciudad de M\u00e9xico, 05348",
-    status: "VENTA",
-    latitude: 19.3664,
-    longitude: -99.2618,
-  },
-  {
-    id: "sample-4",
-    slug: "casa-coyoacan",
-    title: "Casa Colonial Coyoac\u00e1n",
-    price: 8750000,
-    bedrooms: 3,
-    bathrooms: 2.5,
-    area: 280,
-    imageUrl: "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800",
-    address: "Coyoac\u00e1n, Ciudad de M\u00e9xico, 04100",
-    status: "VENTA",
-    latitude: 19.3467,
-    longitude: -99.1617,
-  },
-];
-
 function PropiedadesPageContent() {
   const { user, signInWithGoogle } = useAuth();
   const [properties, setProperties] = useState<Property[]>([]);
@@ -113,7 +51,6 @@ function PropiedadesPageContent() {
   const [viewMode, setViewMode] = useState<"map" | "grid">("map");
   const [hoveredPropertyId, setHoveredPropertyId] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
-  const [searchBarFilters, setSearchBarFilters] = useState<SearchFilters | null>(null);
 
   // Save search state
   const [showSaveSearchDialog, setShowSaveSearchDialog] = useState(false);
@@ -121,30 +58,12 @@ function PropiedadesPageContent() {
   const [isSavingSearch, setIsSavingSearch] = useState(false);
   const [searchSaved, setSearchSaved] = useState(false);
 
-  const [filters, setFilters] = useState<{
-    priceMin: number | null;
-    priceMax: number | null;
-    bedrooms: number[];
-    bathrooms: number[];
-    types: string[];
-    state: string | null;
-  }>({
-    priceMin: null,
-    priceMax: null,
-    bedrooms: [],
-    bathrooms: [],
-    types: [],
-    state: null,
-  });
-
-  const searchParams = useSearchParams();
-  const searchQuery = searchParams.get("q");
-  const statusParam = searchParams.get("status");
-
-  // Handle search bar filter changes
-  const handleSearchBarFiltersChange = useCallback((newFilters: SearchFilters) => {
-    setSearchBarFilters(newFilters);
-  }, []);
+  const { params, change } = useListingSearch();
+  const queryString = params.toString();
+  const page = Number(params.get("page") || 1);
+  const [pagination, setPagination] = useState({ total: 0, totalPages: 0 });
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   // Handle saving search
   const handleSaveSearch = async () => {
@@ -157,18 +76,8 @@ function PropiedadesPageContent() {
 
     setIsSavingSearch(true);
     try {
-      const criteria = {
-        status: statusParam || "VENTA",
-        ...(searchBarFilters?.location && { location: searchBarFilters.location }),
-        ...(searchBarFilters?.priceMin && { minPrice: searchBarFilters.priceMin }),
-        ...(searchBarFilters?.priceMax && { maxPrice: searchBarFilters.priceMax }),
-        ...(searchBarFilters?.bedrooms && { minBedrooms: searchBarFilters.bedrooms }),
-        ...(filters.priceMin && { minPrice: filters.priceMin }),
-        ...(filters.priceMax && { maxPrice: filters.priceMax }),
-        ...(filters.bedrooms.length > 0 && { bedrooms: filters.bedrooms }),
-        ...(filters.types.length > 0 && { type: filters.types }),
-        ...(filters.state && { state: filters.state }),
-      };
+      const criteria = Object.fromEntries(params);
+      delete criteria.page;
 
       const response = await fetch("/api/saved-searches", {
         method: "POST",
@@ -198,163 +107,65 @@ function PropiedadesPageContent() {
     }
   };
 
-  // Check if there are any active filters
-  const hasActiveFilters = useMemo(() => {
-    return !!(
-      searchBarFilters?.location ||
-      searchBarFilters?.priceMin ||
-      searchBarFilters?.priceMax ||
-      searchBarFilters?.bedrooms ||
-      filters.priceMin ||
-      filters.priceMax ||
-      filters.bedrooms.length > 0 ||
-      filters.types.length > 0 ||
-      filters.state
-    );
-  }, [searchBarFilters, filters]);
-
-
-  // Fetch properties from API
   useEffect(() => {
+    const controller = new AbortController();
+    setIsLoading(true);
+    setError(false);
     async function fetchProperties() {
-      setIsLoading(true);
       try {
-        const params = new URLSearchParams();
-        params.set("limit", "50");
-
-        if (statusParam) {
-          params.set("status", statusParam);
-        }
-        if (searchQuery) {
-          params.set("search", searchQuery);
-        }
-
-        const response = await fetch(`/api/properties?${params.toString()}`);
-
+        const response = await fetch(`/api/properties?${queryString}`, { signal: controller.signal });
         if (!response.ok) {
           throw new Error("Failed to fetch properties");
         }
 
         const data = await response.json();
 
-        if (data.properties && data.properties.length > 0) {
-          const mappedProperties: Property[] = data.properties.map((p: any) => ({
-            id: p.id,
-            slug: p.slug,
-            title: p.title,
-            price: Number(p.price),
-            bedrooms: p.bedrooms || undefined,
-            bathrooms: p.bathrooms ? Number(p.bathrooms) : undefined,
-            area: p.areaTotal ? Number(p.areaTotal) : undefined,
-            imageUrl: p.mainImageUrl || p.PropertyImage?.[0]?.url || "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800",
-            images: p.PropertyImage?.sort((a: any, b: any) => a.order - b.order).map((img: any) => img.url) || [],
-            address: `${p.colonia}, ${p.municipality}, ${p.state}`,
-            status: p.status,
-            badge: p.featured ? "Destacada" : undefined,
-            latitude: p.latitude ? Number(p.latitude) : undefined,
-            longitude: p.longitude ? Number(p.longitude) : undefined,
-            description: p.description || undefined,
-            yearBuilt: p.yearBuilt || undefined,
-            parkingSpaces: p.parkingSpaces || undefined,
-            amenities: p.amenities || undefined,
-            contactName: p.Profile?.name || undefined,
-            contactEmail: p.Profile?.email || undefined,
-          }));
-          setProperties(mappedProperties);
-        } else {
-          setProperties(fallbackProperties);
-        }
-      } catch (error) {
-        console.error("Error fetching properties:", error);
-        setProperties(fallbackProperties);
+        if (controller.signal.aborted) return;
+        setPagination(data.pagination);
+        const mappedProperties: Property[] = data.properties.map((p: any) => ({
+          id: p.id,
+          slug: p.slug,
+          title: p.title,
+          price: Number(p.price),
+          bedrooms: p.bedrooms || undefined,
+          bathrooms: p.bathrooms ? Number(p.bathrooms) : undefined,
+          area: p.areaTotal ? Number(p.areaTotal) : undefined,
+          imageUrl: p.mainImageUrl || p.PropertyImage?.[0]?.url || "https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800",
+          images: p.PropertyImage?.sort((a: any, b: any) => a.order - b.order).map((img: any) => img.url) || [],
+          address: `${p.colonia}, ${p.municipality}, ${p.state}`,
+          status: p.status,
+          badge: p.featured ? "Destacada" : undefined,
+          latitude: p.latitude ? Number(p.latitude) : undefined,
+          longitude: p.longitude ? Number(p.longitude) : undefined,
+          description: p.description || undefined,
+          yearBuilt: p.yearBuilt || undefined,
+          parkingSpaces: p.parkingSpaces || undefined,
+          amenities: Array.isArray(p.amenities) ? p.amenities : p.amenities?.items,
+          contactName: p.Profile?.name || undefined,
+        }));
+        setProperties(mappedProperties);
+      } catch {
+        if (!controller.signal.aborted) setError(true);
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     }
-
-    fetchProperties();
-  }, [searchQuery, statusParam]);
-
-  // Filter properties based on active filters (combining sidebar and search bar)
-  const filteredProperties = useMemo(() => {
-    return properties.filter((property) => {
-      // Search bar price filter (takes priority)
-      const effectivePriceMin = searchBarFilters?.priceMin ?? filters.priceMin;
-      const effectivePriceMax = searchBarFilters?.priceMax ?? filters.priceMax;
-
-      if (effectivePriceMin && property.price < effectivePriceMin) return false;
-      if (effectivePriceMax && property.price > effectivePriceMax) return false;
-
-      // Search bar bedrooms filter
-      if (searchBarFilters?.bedrooms && property.bedrooms) {
-        if (property.bedrooms < searchBarFilters.bedrooms) return false;
-      } else if (filters.bedrooms.length > 0 && property.bedrooms) {
-        const hasMatch = filters.bedrooms.some((bed: number) => {
-          if (bed === 5) return property.bedrooms! >= 5;
-          return property.bedrooms === bed;
-        });
-        if (!hasMatch) return false;
-      }
-
-      // Search bar bathrooms filter
-      if (searchBarFilters?.bathrooms && property.bathrooms) {
-        if (property.bathrooms < searchBarFilters.bathrooms) return false;
-      } else if (filters.bathrooms.length > 0 && property.bathrooms) {
-        const hasMatch = filters.bathrooms.some((bath: number) => {
-          if (bath === 4) return property.bathrooms! >= 4;
-          return property.bathrooms! >= bath && property.bathrooms! < bath + 1;
-        });
-        if (!hasMatch) return false;
-      }
-
-      // State filter
-      if (filters.state && !property.address.includes(filters.state)) {
-        return false;
-      }
-
-      // Location filter from search bar
-      if (searchBarFilters?.location) {
-        const locationLower = searchBarFilters.location.toLowerCase();
-        if (!property.address.toLowerCase().includes(locationLower) &&
-            !property.title.toLowerCase().includes(locationLower)) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [properties, filters, searchBarFilters]);
-
-  // Get page title based on status
-  const pageTitle = statusParam === "RENTA" ? "Propiedades en Renta" : "Propiedades en Venta";
-
-  if (isLoading) {
-    return (
-      <div className="h-[calc(100vh-64px)] flex items-center justify-center bg-background">
-        <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto mb-4" />
-          <p className="text-muted-foreground">Cargando propiedades...</p>
-        </div>
-      </div>
-    );
-  }
+    const timer = setTimeout(fetchProperties, 180);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [queryString, attempt]);
 
   return (
     <div className="h-[calc(100vh-64px)] flex flex-col bg-background">
       {/* Search Bar */}
-      <PropertySearchBar
-        initialStatus={statusParam === "RENTA" ? "RENTA" : "VENTA"}
-        onFiltersChange={handleSearchBarFiltersChange}
-      />
+      <PropertySearchBar />
 
       {/* Secondary Bar with View Toggle and Results Count */}
       <div className="bg-card border-b border-border px-4 py-2 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <span className="text-sm text-muted-foreground">
-            {filteredProperties.length} propiedades encontradas
+            {isLoading || error ? "…" : pagination.total} propiedades encontradas
           </span>
-          {hasActiveFilters && (
-            <Button
+          <Button
               variant="outline"
               size="sm"
               className="gap-1.5 hidden sm:flex"
@@ -362,24 +173,10 @@ function PropiedadesPageContent() {
             >
               <Bookmark className="h-4 w-4" />
               Guardar busqueda
-            </Button>
-          )}
+          </Button>
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Sort Dropdown */}
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground hidden sm:inline">Ordenar:</span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1"
-            >
-              <span className="text-sm">Mas recientes</span>
-              <ChevronDown className="h-4 w-4" />
-            </Button>
-          </div>
-
           {/* View Toggle */}
           <div className="flex items-center gap-1 border border-border rounded-md p-1">
             <Button
@@ -406,7 +203,7 @@ function PropiedadesPageContent() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-1 lg:hidden"
+            className="gap-1"
             onClick={() => setShowFilters(!showFilters)}
           >
             <SlidersHorizontal className="h-4 w-4" />
@@ -416,13 +213,17 @@ function PropiedadesPageContent() {
       </div>
 
       {/* Main Content */}
+      {isLoading && <p role="status" className="p-3">Cargando propiedades…</p>}
+      {error && <div role="alert" className="p-4">No se pudieron cargar las propiedades.
+        <Button onClick={() => setAttempt(n => n + 1)}>Reintentar</Button>
+      </div>}
       {viewMode === "map" ? (
         // Map View
         <div className="flex-1 flex overflow-hidden">
           {/* Map Section */}
           <div className="flex-1 relative">
             <PropertyMap
-              properties={filteredProperties}
+              properties={isLoading || error ? [] : properties}
               onPropertyHover={setHoveredPropertyId}
               hoveredPropertyId={hoveredPropertyId}
             />
@@ -433,14 +234,14 @@ function PropiedadesPageContent() {
             {/* Sidebar Header */}
             <div className="p-4 bg-card border-b border-border">
               <p className="text-sm font-medium text-foreground">
-                {filteredProperties.length} resultados
+                {properties.length} resultados
               </p>
             </div>
 
             {/* Property List */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {filteredProperties.length > 0 ? (
-                filteredProperties.map((property) => (
+              {isLoading || error ? null : properties.length > 0 ? (
+                properties.map((property) => (
                   <PropertyCardCompact
                     key={property.id}
                     {...property}
@@ -467,14 +268,14 @@ function PropiedadesPageContent() {
             <div className="grid lg:grid-cols-[280px,1fr] gap-6">
               {/* Filters Sidebar (Desktop) */}
               <aside className="hidden lg:block">
-                <FiltersSidebar onFiltersChange={setFilters} />
+                <FiltersSidebar />
               </aside>
 
               {/* Property Grid */}
               <main>
-                {filteredProperties.length > 0 ? (
+                {isLoading || error ? null : properties.length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                    {filteredProperties.map((property) => (
+                    {properties.map((property) => (
                       <PropertyCard
                         key={property.id}
                         {...property}
@@ -492,30 +293,18 @@ function PropiedadesPageContent() {
                   </div>
                 )}
 
-                {/* Pagination */}
-                {filteredProperties.length > 0 && (
-                  <div className="mt-8 flex items-center justify-center gap-2">
-                    <Button variant="outline" size="sm" disabled>
-                      Anterior
-                    </Button>
-                    <Button variant="default" size="sm">
-                      1
-                    </Button>
-                    <Button variant="outline" size="sm">
-                      2
-                    </Button>
-                    <Button variant="outline" size="sm">
-                      3
-                    </Button>
-                    <Button variant="outline" size="sm">
-                      Siguiente
-                    </Button>
-                  </div>
-                )}
               </main>
             </div>
           </div>
         </div>
+      )}
+
+      {!isLoading && !error && pagination.totalPages > 1 && (
+        <nav aria-label="Páginas de propiedades" className="flex justify-center items-center gap-3 p-2">
+          <Button disabled={page <= 1} onClick={() => change({ page: page - 1 })}>Anterior</Button>
+          <span>{page} / {pagination.totalPages}</span>
+          <Button disabled={page >= pagination.totalPages} onClick={() => change({ page: page + 1 })}>Siguiente</Button>
+        </nav>
       )}
 
       {/* Filters Drawer */}
@@ -537,9 +326,7 @@ function PropiedadesPageContent() {
               </Button>
             </div>
             <div className="p-4">
-              <FiltersSidebar onFiltersChange={(newFilters) => {
-                setFilters(newFilters);
-              }} />
+              <FiltersSidebar />
             </div>
             {/* Apply Button for Drawer */}
             <div className="sticky bottom-0 p-4 bg-card border-t border-border">
@@ -547,7 +334,7 @@ function PropiedadesPageContent() {
                 className="w-full"
                 onClick={() => setShowFilters(false)}
               >
-                Ver {filteredProperties.length} propiedades
+                Ver {properties.length} propiedades
               </Button>
             </div>
           </div>
@@ -589,25 +376,6 @@ function PropiedadesPageContent() {
                   />
                 </div>
 
-                {/* Show current filters summary */}
-                <div className="text-sm text-muted-foreground bg-muted rounded-lg p-3">
-                  <p className="font-medium mb-1">Filtros actuales:</p>
-                  <ul className="space-y-1">
-                    <li>Estado: {statusParam === "RENTA" ? "En renta" : "En venta"}</li>
-                    {searchBarFilters?.location && <li>Ubicacion: {searchBarFilters.location}</li>}
-                    {(searchBarFilters?.priceMin || filters.priceMin) && (
-                      <li>Precio minimo: ${((searchBarFilters?.priceMin || filters.priceMin || 0) / 1000000).toFixed(1)}M</li>
-                    )}
-                    {(searchBarFilters?.priceMax || filters.priceMax) && (
-                      <li>Precio maximo: ${((searchBarFilters?.priceMax || filters.priceMax || 0) / 1000000).toFixed(1)}M</li>
-                    )}
-                    {(searchBarFilters?.bedrooms || filters.bedrooms.length > 0) && (
-                      <li>Recamaras: {searchBarFilters?.bedrooms || filters.bedrooms.join(", ")}+</li>
-                    )}
-                    {filters.types.length > 0 && <li>Tipos: {filters.types.join(", ")}</li>}
-                    {filters.state && <li>Estado: {filters.state}</li>}
-                  </ul>
-                </div>
               </div>
 
               <DialogFooter>

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit, getClientIP, RATE_LIMITS, rateLimitHeaders } from "@/lib/rate-limit";
+import { roomGroupFilter } from "@/lib/property-search";
+import { PROPERTY_TYPE_LABELS } from "@/constants/property-types";
 import { sanitizeSearchInput } from "@/lib/security";
 
 // GET /api/properties - List properties with filters and pagination
@@ -21,8 +23,12 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
 
     // Pagination
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "12");
+    const page = Number(searchParams.get("page") || "1");
+    const limit = Number(searchParams.get("limit") || "12");
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100
+        || !Number.isSafeInteger(page * limit)) {
+      return NextResponse.json({ error: "Paginación inválida" }, { status: 400 });
+    }
     const offset = (page - 1) * limit;
 
     // Filters
@@ -55,17 +61,33 @@ export async function GET(request: NextRequest) {
           alt,
           order
         ),
-        Profile:ownerId (
-          id,
-          name,
-          avatarUrl,
-          sellerType
-        )
+        Profile:PublicProfile!Property_ownerId_fkey (id, name, avatarUrl, sellerType)
       `, { count: 'exact' })
-      .eq("active", true);
+      .is("deletedAt", null);
+
+    if (searchParams.get("scope") === "mine") {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      query = query.eq("ownerId", user.id);
+    } else {
+      query = query.eq("active", true);
+    }
+    for (const [key, column] of [["bedroomGroups", "bedrooms"], ["bathroomGroups", "bathrooms"]] as const) {
+      const groups = searchParams.get(key);
+      if (!groups) continue;
+      const expression = roomGroupFilter(column, groups);
+      if (!expression) return NextResponse.json({ error: "Filtro de habitaciones inválido" }, { status: 400 });
+      query = query.or(expression);
+    }
 
     // Apply filters
-    if (type) query = query.eq("type", type);
+    if (type) {
+      const types = type.split(",");
+      if (types.some(value => !Object.hasOwn(PROPERTY_TYPE_LABELS, value))) {
+        return NextResponse.json({ error: "Tipo de propiedad inválido" }, { status: 400 });
+      }
+      query = query.in("type", types);
+    }
     if (status) query = query.eq("status", status);
     if (state) query = query.eq("state", state);
     if (municipality) query = query.eq("municipality", municipality);
@@ -79,15 +101,16 @@ export async function GET(request: NextRequest) {
     if (ownerId) query = query.eq("ownerId", ownerId);
     if (search) {
       // Sanitize search input to prevent injection
-      const sanitizedSearch = sanitizeSearchInput(search);
+      const sanitizedSearch = sanitizeSearchInput(search).replace(/[(),.*]/g, " ").trim();
       if (sanitizedSearch) {
-        query = query.or(`title.ilike.%${sanitizedSearch}%,description.ilike.%${sanitizedSearch}%,colonia.ilike.%${sanitizedSearch}%,municipality.ilike.%${sanitizedSearch}%,state.ilike.%${sanitizedSearch}%`);
+        query = query.or(`title.ilike.%${sanitizedSearch}%,description.ilike.%${sanitizedSearch}%,colonia.ilike.%${sanitizedSearch}%,municipality.ilike.%${sanitizedSearch}%,state.ilike.%${sanitizedSearch}%,postalCode.ilike.%${sanitizedSearch}%`);
       }
     }
 
     // Apply sorting and pagination
     query = query
       .order(sortBy, { ascending: sortOrder === "asc" })
+      .order("id", { ascending: true })
       .range(offset, offset + limit - 1);
 
     const { data: properties, error, count } = await query;
@@ -143,6 +166,12 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
+    if ((body.images !== undefined && (!Array.isArray(body.images) ||
+        body.images.some((url: unknown) => typeof url !== "string" || !/^https?:\/\//.test(url)))) ||
+        (body.draftId !== undefined && (typeof body.draftId !== "string" ||
+          !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.draftId)))) {
+      return NextResponse.json({ error: "Galería o identificador inválido" }, { status: 400 });
+    }
 
     // Validate required fields
     const requiredFields = [
@@ -168,72 +197,23 @@ export async function POST(request: NextRequest) {
       .replace(/^-+|-+$/g, "");
 
     // Make slug unique by adding a random suffix
-    const slug = `${baseSlug}-${Date.now().toString(36)}`;
+    const slug = `${baseSlug}-${crypto.randomUUID()}`;
 
-    // Ensure profile exists for this user
-    const { data: existingProfile } = await supabase
-      .from("Profile")
-      .select("id")
-      .eq("id", user.id)
-      .single();
+    // Legacy accounts may predate the auth.users signup trigger.
+    const { error: profileError } = await supabase.from("Profile").upsert({
+      id: user.id,
+      email: user.email!,
+      name: user.user_metadata?.full_name || user.user_metadata?.name,
+      avatarUrl: user.user_metadata?.avatar_url || user.user_metadata?.picture,
+      sellerType: body.sellerType,
+    }, { onConflict: "id", ignoreDuplicates: true });
+    if (profileError) throw profileError;
 
-    if (!existingProfile) {
-      await supabase.from("Profile").insert({
-        id: user.id,
-        email: user.email!,
-        name: user.user_metadata?.full_name || user.user_metadata?.name,
-        avatarUrl: user.user_metadata?.avatar_url || user.user_metadata?.picture,
-        sellerType: body.sellerType,
-      });
-    }
-
-    // Create property
-    const { data: property, error } = await supabase
-      .from("Property")
-      .insert({
-        title: body.title,
-        description: body.description,
-        type: body.type,
-        status: body.status,
-        price: body.price,
-        bedrooms: body.bedrooms || null,
-        bathrooms: body.bathrooms || null,
-        parkingSpaces: body.parkingSpaces || null,
-        areaTotal: body.areaTotal || null,
-        areaCovered: body.areaCovered || null,
-        yearBuilt: body.yearBuilt || null,
-        street: body.street,
-        exteriorNumber: body.exteriorNumber || null,
-        interiorNumber: body.interiorNumber || null,
-        colonia: body.colonia,
-        municipality: body.municipality,
-        state: body.state,
-        postalCode: body.postalCode,
-        latitude: body.latitude || null,
-        longitude: body.longitude || null,
-        amenities: body.amenities || null,
-        mainImageUrl: body.mainImageUrl || null,
-        slug,
-        featured: false,
-        active: true,
-        publishedAt: new Date().toISOString(),
-        ownerId: user.id,
-      })
-      .select(`
-        *,
-        PropertyImage (
-          id,
-          url,
-          alt,
-          order
-        ),
-        Profile:ownerId (
-          id,
-          name,
-          avatarUrl
-        )
-      `)
-      .single();
+    const { data: property, error } = await supabase.rpc("publish_listing", {
+      listing: { ...body, slug },
+      photos: body.images ?? [],
+      draft_id: body.draftId ?? crypto.randomUUID(),
+    });
 
     if (error) {
       console.error("Supabase error:", error);

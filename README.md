@@ -4,31 +4,9 @@ Una plataforma moderna de bienes raíces para el mercado mexicano, inspirada en 
 
 ## Estado del Proyecto
 
-⚠️ **Estado Actual: Prototipo con UI/UX Completa, Pendiente Integración Backend**
-
-### ✅ Lo que se ha implementado:
-
-- ✅ Next.js 16 con App Router
-- ✅ TypeScript configurado con modo estricto
-- ✅ Tailwind CSS con configuración personalizada
-- ✅ shadcn/ui components (Button, Card, Input, Badge)
-- ✅ Prisma ORM con esquema completo de base de datos
-- ✅ Estructura de proyecto organizada
-- ✅ Layout básico con Navbar y Footer
-- ✅ Constantes para estados mexicanos y tipos de propiedad
-- ✅ Utilidades para formato de MXN, direcciones mexicanas
-- ✅ UI/UX completa para búsqueda, listado y detalle de propiedades
-- ✅ Wizard de publicación de propiedades (frontend)
-- ✅ Integración de mapas (Mapbox)
-
-### ⚠️ Lo que falta (Crítico):
-
-- ❌ **Integración con base de datos** - Actualmente usa datos de prueba
-- ❌ **API routes** - No hay endpoints para CRUD de propiedades
-- ❌ **Autenticación completa** - NextAuth configurado pero no integrado
-- ❌ **Almacenamiento de imágenes** - Falta integración con cloud storage
-- ❌ **Seguridad** - API keys hardcodeadas, falta validación
-- ❌ **Persistencia real** - Listings se guardan en localStorage
+La aplicación permite buscar y publicar propiedades, guardar búsquedas y enviar mensajes.
+Next.js atiende las peticiones y Supabase gestiona las sesiones, los datos y las fotos.
+El borrador del anuncio se guarda en el navegador hasta completar la publicación.
 
 **👉 Ver [ROADMAP.md](./ROADMAP.md) para el plan completo de implementación.**
 
@@ -47,9 +25,9 @@ Una plataforma moderna de bienes raíces para el mercado mexicano, inspirada en 
 
 ### Backend
 - **Next.js API Routes** - API endpoints
-- **Prisma** - ORM para PostgreSQL
-- **NextAuth.js** - Autenticación
-- **bcrypt** - Hash de contraseñas
+- **Supabase Auth** para las sesiones de usuario
+- **PostgreSQL y PostgREST** para las consultas, los permisos y la publicación de anuncios
+- **Supabase Storage** para imágenes
 
 ### Mapas y Geolocalización
 - **Mapbox GL JS** - Mapas interactivos (pendiente de configurar)
@@ -67,13 +45,13 @@ realestate-mexico/
 │   │   ├── ui/              # Componentes shadcn/ui
 │   │   └── layout/          # Navbar, Footer
 │   ├── lib/
-│   │   ├── prisma.ts        # Cliente Prisma
+│   │   ├── supabase/        # Clientes para navegador y servidor
 │   │   └── utils.ts         # Utilidades
 │   ├── constants/           # Estados mexicanos, tipos de propiedad
 │   ├── hooks/               # React hooks personalizados
 │   └── types/               # Tipos TypeScript
-├── prisma/
-│   └── schema.prisma        # Esquema de base de datos
+├── supabase/
+│   └── migrations/          # Esquema, funciones y permisos de PostgreSQL
 └── public/                  # Archivos estáticos
 ```
 
@@ -105,28 +83,22 @@ realestate-mexico/
 npm install
 ```
 
-### 2. Configurar base de datos
+### 2. Configurar Supabase
 
-Actualiza el archivo `.env` con tu URL de PostgreSQL:
+Copia `.env.example` a `.env.local` y configura la URL y la clave pública de Supabase.
+Las migraciones SQL de `supabase/migrations` definen el esquema y los permisos.
+En una base Supabase nueva, aplica los archivos por orden de fecha con el gestor de migraciones.
+En una instalación existente, compara primero el esquema con la migración inicial
+`20261128000000`. Si coincide, registra esa versión como aplicada y ejecuta únicamente
+las migraciones posteriores. Con la CLI vinculada al proyecto correcto se usa
+`supabase migration repair 20261128000000 --status applied` y después `supabase db push`.
+Revisa las cuentas ADMIN existentes antes de habilitar el acceso. Las migraciones conservan sus roles.
 
-```env
-DATABASE_URL="postgresql://user:password@localhost:5432/realestate_mexico"
-```
+La versión anterior guardaba las acciones «pausar» y «eliminar» en el mismo campo.
+Los anuncios inactivos anteriores siguen ocultos del catálogo y se muestran al propietario como pausados.
+Las eliminaciones nuevas se distinguen por `deletedAt`.
 
-### 3. Ejecutar migraciones de Prisma
-
-```bash
-npx prisma migrate dev --name init
-npx prisma generate
-```
-
-### 4. (Opcional) Crear datos de prueba
-
-```bash
-npx prisma db seed
-```
-
-### 5. Iniciar servidor de desarrollo
+### 3. Iniciar servidor de desarrollo
 
 ```bash
 npm run dev
@@ -138,8 +110,7 @@ Abre [http://localhost:3000](http://localhost:3000) en tu navegador.
 
 Copia `.env.example` a `.env` y configura:
 
-- `DATABASE_URL` - URL de PostgreSQL
-- `NEXTAUTH_SECRET` - Secreto para NextAuth (genera con `openssl rand -base64 32`)
+- `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` - Conexión a la API de Supabase
 - `NEXT_PUBLIC_MAPBOX_TOKEN` - Token de Mapbox (obtén en https://mapbox.com)
 - `UPLOADTHING_SECRET` - Secret de UploadThing para subida de imágenes
 
@@ -215,3 +186,23 @@ Este proyecto sigue un roadmap estratégico de 5 fases para transformar la plata
 ## Licencia
 
 MIT
+
+
+## Prueba de comprador y vendedor
+
+Cada pull request inicia Supabase en un entorno desechable, aplica las migraciones,
+compila la aplicación y ejecuta la prueba de navegador. La prueba crea dos cuentas
+locales, publica un borrador, busca el anuncio, envía un mensaje y comprueba el
+acceso al contacto y los cambios de disponibilidad.
+
+Para reproducirla con Docker, la CLI de Supabase y Node.js 24, ejecuta
+`supabase start` en este repositorio. Usa la URL de la API y la clave pública
+locales en `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` en tu shell.
+Con esas variables configuradas, ejecuta:
+
+```bash
+npm ci
+npx playwright install chromium
+npm run build
+npm run test:e2e
+```

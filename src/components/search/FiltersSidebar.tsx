@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useListingSearch } from "./useListingSearch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -8,86 +8,24 @@ import { X } from "lucide-react";
 import { MEXICAN_STATES } from "@/constants/mexican-states";
 import { PROPERTY_TYPE_LABELS } from "@/constants/property-types";
 
-interface Filters {
-  priceMin: number | null;
-  priceMax: number | null;
-  bedrooms: number[];
-  bathrooms: number[];
-  types: string[];
-  state: string | null;
-}
-
-interface FiltersSidebarProps {
-  onFiltersChange?: (filters: Filters) => void;
-}
-
-export function FiltersSidebar({ onFiltersChange }: FiltersSidebarProps) {
-  const [priceMin, setPriceMin] = useState("");
-  const [priceMax, setPriceMax] = useState("");
-  const [selectedBedrooms, setSelectedBedrooms] = useState<number[]>([]);
-  const [selectedBathrooms, setSelectedBathrooms] = useState<number[]>([]);
-  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
-  const [selectedState, setSelectedState] = useState("");
-
+export function FiltersSidebar() {
+  const { params, change } = useListingSearch();
+  const priceMin = params.get("minPrice") || "";
+  const priceMax = params.get("maxPrice") || "";
+  const selectedBedrooms = params.get("bedroomGroups")?.split(",").map(Number) || [];
+  const selectedBathrooms = params.get("bathroomGroups")?.split(",").map(Number) || [];
+  const selectedTypes = params.get("type")?.split(",") || [];
+  const selectedState = params.get("state") || "";
   const bedroomOptions = [1, 2, 3, 4, 5];
   const bathroomOptions = [1, 2, 3, 4];
-
-  const updateFilters = (updates: Partial<Filters>) => {
-    const newFilters = {
-      priceMin: priceMin ? parseFloat(priceMin) : null,
-      priceMax: priceMax ? parseFloat(priceMax) : null,
-      bedrooms: selectedBedrooms,
-      bathrooms: selectedBathrooms,
-      types: selectedTypes,
-      state: selectedState || null,
-      ...updates,
-    };
-
-    if (onFiltersChange) {
-      onFiltersChange(newFilters);
-    }
-  };
-
-  const toggleBedroom = (value: number) => {
-    const newBedrooms = selectedBedrooms.includes(value)
-      ? selectedBedrooms.filter((v) => v !== value)
-      : [...selectedBedrooms, value];
-    setSelectedBedrooms(newBedrooms);
-    updateFilters({ bedrooms: newBedrooms });
-  };
-
-  const toggleBathroom = (value: number) => {
-    const newBathrooms = selectedBathrooms.includes(value)
-      ? selectedBathrooms.filter((v) => v !== value)
-      : [...selectedBathrooms, value];
-    setSelectedBathrooms(newBathrooms);
-    updateFilters({ bathrooms: newBathrooms });
-  };
-
-  const toggleType = (type: string) => {
-    const newTypes = selectedTypes.includes(type)
-      ? selectedTypes.filter((t) => t !== type)
-      : [...selectedTypes, type];
-    setSelectedTypes(newTypes);
-    updateFilters({ types: newTypes });
-  };
-
-  const clearAllFilters = () => {
-    setPriceMin("");
-    setPriceMax("");
-    setSelectedBedrooms([]);
-    setSelectedBathrooms([]);
-    setSelectedTypes([]);
-    setSelectedState("");
-    updateFilters({
-      priceMin: null,
-      priceMax: null,
-      bedrooms: [],
-      bathrooms: [],
-      types: [],
-      state: null,
-    });
-  };
+  function toggle<T>(current: T[], value: T) {
+    return (current.includes(value) ? current.filter(item => item !== value) : [...current, value]).join(",");
+  }
+  const toggleBedroom = (value: number) => change({ bedroomGroups: toggle(selectedBedrooms, value), minBedrooms: null });
+  const toggleBathroom = (value: number) => change({ bathroomGroups: toggle(selectedBathrooms, value), minBathrooms: null });
+  const toggleType = (value: string) => change({ type: toggle(selectedTypes, value) });
+  const clearAllFilters = () => change({ minPrice: null, maxPrice: null, bedroomGroups: null,
+    bathroomGroups: null, minBedrooms: null, minBathrooms: null, type: null, state: null });
 
   const activeFilterCount =
     (priceMin ? 1 : 0) +
@@ -130,16 +68,14 @@ export function FiltersSidebar({ onFiltersChange }: FiltersSidebarProps) {
               type="number"
               placeholder="Mínimo"
               value={priceMin}
-              onChange={(e) => setPriceMin(e.target.value)}
-              onBlur={() => updateFilters({})}
+              onChange={(e) => change({ minPrice: e.target.value })}
               className="text-sm"
             />
             <Input
               type="number"
               placeholder="Máximo"
               value={priceMax}
-              onChange={(e) => setPriceMax(e.target.value)}
-              onBlur={() => updateFilters({})}
+              onChange={(e) => change({ maxPrice: e.target.value })}
               className="text-sm"
             />
           </div>
@@ -216,8 +152,7 @@ export function FiltersSidebar({ onFiltersChange }: FiltersSidebarProps) {
           <select
             value={selectedState}
             onChange={(e) => {
-              setSelectedState(e.target.value);
-              updateFilters({ state: e.target.value || null });
+              change({ state: e.target.value });
             }}
             className="w-full px-3 py-2 border border-input bg-background text-foreground rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           >

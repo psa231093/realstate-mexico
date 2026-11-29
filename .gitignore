@@ -67,6 +67,8 @@ Thumbs.db
 *.tsbuildinfo
 next-env.d.ts
 
-# prisma
-prisma/*.db
-prisma/*.db-journal
+# Browser test results
+/test-results/
+/playwright-report/
+/supabase/.temp/
+/supabase/.branches/

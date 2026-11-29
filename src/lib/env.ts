@@ -7,7 +7,6 @@ type EnvConfig = {
   // Supabase
   NEXT_PUBLIC_SUPABASE_URL: string;
   NEXT_PUBLIC_SUPABASE_ANON_KEY: string;
-  DATABASE_URL?: string;
 
   // Mapbox
   NEXT_PUBLIC_MAPBOX_TOKEN?: string;
@@ -41,7 +40,6 @@ export function validateEnv(): EnvConfig {
   };
 
   // Optional variables
-  config.DATABASE_URL = getEnvVar("DATABASE_URL");
   config.NEXT_PUBLIC_MAPBOX_TOKEN = getEnvVar("NEXT_PUBLIC_MAPBOX_TOKEN");
   config.TINYPNG_API_KEY = getEnvVar("TINYPNG_API_KEY");
   config.ANTHROPIC_API_KEY = getEnvVar("ANTHROPIC_API_KEY");

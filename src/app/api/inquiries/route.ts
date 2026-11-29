@@ -86,11 +86,7 @@ export async function GET(request: NextRequest) {
             slug,
             title,
             mainImageUrl,
-            Profile:ownerId (
-              name,
-              email,
-              phone
-            )
+            Profile:PublicProfile!Property_ownerId_fkey (id, name, avatarUrl, sellerType)
           )
         `)
         .eq("senderId", user.id)
@@ -173,7 +169,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: inquiry, error } = await supabase
+    const { error } = await supabase
       .from("Inquiry")
       .insert({
         propertyId,
@@ -183,9 +179,7 @@ export async function POST(request: NextRequest) {
         message: sanitizedMessage,
         senderId: user?.id || null,
         status: "NUEVO",
-      })
-      .select()
-      .single();
+      });
 
     if (error) {
       console.error("Error creating inquiry:", error);
@@ -195,7 +189,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json(inquiry, { status: 201 });
+    return NextResponse.json({ success: true }, { status: 201 });
   } catch (error) {
     console.error("Error in inquiries POST:", error);
     return NextResponse.json(
