@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { optimizeImage } from "@/lib/image-processing";
 import { createClient } from "@/lib/supabase/server";
 
 // POST /api/profile/avatar - Upload avatar image
@@ -15,42 +16,22 @@ export async function POST(request: NextRequest) {
     }
 
     const formData = await request.formData();
-    const file = formData.get("avatar") as File | null;
-
-    if (!file) {
-      return NextResponse.json(
-        { error: "No file provided" },
-        { status: 400 }
-      );
+    let image;
+    try {
+      image = await optimizeImage(formData.get("avatar"), true);
+    } catch {
+      return NextResponse.json({ error: "No se pudo procesar la imagen de perfil." }, { status: 400 });
     }
-
-    // Validate file type
-    if (!file.type.startsWith("image/")) {
-      return NextResponse.json(
-        { error: "File must be an image" },
-        { status: 400 }
-      );
-    }
-
-    // Validate file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      return NextResponse.json(
-        { error: "File size must be less than 5MB" },
-        { status: 400 }
-      );
-    }
-
-    // Generate unique filename
-    const fileExt = file.name.split(".").pop();
-    const fileName = `${user.id}-${Date.now()}.${fileExt}`;
-    const filePath = `avatars/${fileName}`;
+    const filePath = `${user.id}/${crypto.randomUUID()}.webp`;
+    const { data: previous } = await supabase.from("Profile").select("avatarUrl").eq("id", user.id).single();
 
     // Upload to Supabase Storage
     const { error: uploadError } = await supabase.storage
       .from("avatars")
-      .upload(filePath, file, {
+      .upload(filePath, image, {
+        contentType: "image/webp",
         cacheControl: "3600",
-        upsert: true,
+        upsert: false,
       });
 
     if (uploadError) {
@@ -76,6 +57,7 @@ export async function POST(request: NextRequest) {
       .eq("id", user.id);
 
     if (updateError) {
+      await supabase.storage.from("avatars").remove([filePath]);
       console.error("Error updating profile avatar:", updateError);
       return NextResponse.json(
         { error: "Failed to update profile" },
@@ -83,6 +65,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const previousPath = previous?.avatarUrl?.slice(publicUrl.lastIndexOf("/" + user.id + "/") + 1);
+    if (previousPath?.startsWith(`${user.id}/`) &&
+        supabase.storage.from("avatars").getPublicUrl(previousPath).data.publicUrl === previous?.avatarUrl) {
+      await supabase.storage.from("avatars").remove([previousPath]);
+    }
     return NextResponse.json({ url: publicUrl });
   } catch (error) {
     console.error("Error in avatar upload:", error);

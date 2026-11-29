@@ -69,6 +69,7 @@ export async function PATCH(
         updates[field] = body[field];
       }
     }
+    if (typeof body.active === "boolean") updates.moderated = !body.active;
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json(

@@ -1,5 +1,7 @@
 "use client";
 
+import { prepareUpload } from "@/lib/image-upload";
+
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -92,9 +94,8 @@ export default function ProfilePage() {
     if (!file) return;
 
     const formData = new FormData();
-    formData.append("avatar", file);
-
     try {
+      formData.append("avatar", await prepareUpload(file));
       const response = await fetch("/api/profile/avatar", {
         method: "POST",
         body: formData,

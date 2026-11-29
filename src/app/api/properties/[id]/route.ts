@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { ownedPropertyImagePath, validPropertyImages } from "@/lib/property-images";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -97,13 +98,39 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const body = await request.json();
 
+    if (body.images !== undefined) {
+      if (existingProperty.ownerId !== user.id) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const photos = body.images;
+      if (!validPropertyImages(photos) || !photos.includes(body.mainImageUrl)) {
+        return NextResponse.json({ error: "Galería inválida" }, { status: 400 });
+      }
+      const { data: gallery, error: galleryError } = await supabase.from("PropertyImage")
+        .select("url").eq("propertyId", id);
+      if (galleryError) throw galleryError;
+      const { data: property, error } = await supabase.rpc("edit_listing", { listing_id: id, listing: body, photos });
+      if (error) {
+        console.error("Error editing listing:", error);
+        return NextResponse.json({ error: "No se pudieron guardar los cambios." }, { status: 400 });
+      }
+      const removed = gallery.filter(({ url }) => !photos.includes(url))
+        .map(({ url }) => ownedPropertyImagePath(url, user.id))
+        .filter((path): path is string => Boolean(path));
+      if (removed.length) {
+        const { error: cleanupError } = await supabase.storage.from("property-images").remove(removed);
+        if (cleanupError) console.error("Error removing unused listing photos:", cleanupError);
+      }
+      return NextResponse.json(property);
+    }
+
     // Fields that can be updated
     const allowedFields = [
       "title", "description", "type", "status", "price",
       "bedrooms", "bathrooms", "parkingSpaces", "areaTotal", "areaCovered",
       "yearBuilt", "street", "exteriorNumber", "interiorNumber", "colonia",
       "municipality", "state", "postalCode", "latitude", "longitude",
-      "amenities", "mainImageUrl", "featured", "active"
+      "amenities", "mainImageUrl", "active"
     ];
 
     const updateData: Record<string, unknown> = {};

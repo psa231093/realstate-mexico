@@ -7,18 +7,27 @@ import { PROPERTY_TYPE_LABELS, AMENITIES } from "@/constants/property-types";
 import { CheckCircle2, Edit, Rocket, FileText } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { AuthModal } from "@/components/auth/AuthModal";
 
 export function PreviewStep() {
-  const { data, setCurrentStep, publishListing, isPublishing } = usePropertyListing();
+  const { data, setCurrentStep, publishListing, isPublishing, isEditing, saveDraft } = usePropertyListing();
+  const { user } = useAuth();
+  const [showSignIn, setShowSignIn] = useState(false);
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
   const handlePublish = async () => {
+    if (!user) {
+      saveDraft();
+      setShowSignIn(true);
+      return;
+    }
     try {
       setError(null);
       const { id, slug } = await publishListing();
       // Redirect to success page
-      router.push(`/venta/particular/success?id=${id}&slug=${slug}`);
+      router.push(isEditing ? "/dashboard/mis-propiedades" : `/venta/particular/success?id=${id}&slug=${slug}`);
     } catch (err) {
       console.error("Error publishing:", err);
       setError(err instanceof Error ? err.message : "Hubo un error al publicar. Por favor intente nuevamente.");
@@ -52,12 +61,13 @@ export function PreviewStep() {
 
   return (
     <div className="space-y-6">
+      <AuthModal isOpen={showSignIn} onClose={() => setShowSignIn(false)} redirectPath="/venta/particular" />
       {/* Header */}
       <div className="flex items-start gap-3 p-4 bg-blue-50 rounded-lg border border-blue-200">
         <CheckCircle2 className="w-5 h-5 text-blue-600 mt-0.5" />
         <div>
           <h3 className="font-semibold text-blue-900 mb-1">
-            Revisa y Publica
+            {isEditing ? "Revisa y guarda" : "Revisa y Publica"}
           </h3>
           <p className="text-sm text-blue-700">
             Verifica que toda la informaci&oacute;n sea correcta antes de publicar
@@ -327,7 +337,7 @@ export function PreviewStep() {
           size="lg"
         >
           <Rocket className="w-5 h-5" />
-          {isPublishing ? "Publicando..." : "Publicar Propiedad"}
+          {isPublishing ? "Guardando..." : isEditing ? "Guardar cambios" : "Publicar Propiedad"}
         </Button>
         <p className="text-xs text-gray-500 text-center mt-3">
           Al publicar, aceptas nuestros t&eacute;rminos y condiciones

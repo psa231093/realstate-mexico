@@ -1,5 +1,6 @@
 "use client";
 
+import { prepareUpload } from "@/lib/image-upload";
 import React, { createContext, useCallback, useContext, useRef, useState, useEffect } from "react";
 
 export interface PropertyPhoto {
@@ -51,6 +52,7 @@ export interface PropertyListingData {
 }
 
 interface PropertyListingContextType {
+  isEditing: boolean;
   data: PropertyListingData;
   updateData: (newData: Partial<PropertyListingData>) => void;
   currentStep: number;
@@ -67,8 +69,12 @@ const PropertyListingContext = createContext<PropertyListingContextType | undefi
 
 const STORAGE_KEY = "property_listing_draft";
 
-export function PropertyListingProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<PropertyListingData>({});
+export function PropertyListingProvider({ children, listingId, initialData }: {
+  children: React.ReactNode;
+  listingId?: string;
+  initialData?: PropertyListingData;
+}) {
+  const [data, setData] = useState<PropertyListingData>(initialData ?? {});
   const [currentStep, setCurrentStep] = useState(1);
   const [isPublishing, setIsPublishing] = useState(false);
   const publishing = useRef(false);
@@ -83,6 +89,7 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
   };
 
   const saveDraft = useCallback(() => {
+    if (listingId) return;
     try {
       // Save to localStorage but exclude File objects (they can't be serialized)
       const dataToSave = {
@@ -93,13 +100,14 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
     } catch (error) {
       console.error("Failed to save draft:", error);
     }
-  }, [data, currentStep]);
+  }, [data, currentStep, listingId]);
 
   useEffect(() => {
     if (Object.keys(data).length > 0) saveDraft();
   }, [data, saveDraft]);
 
   const loadDraft = () => {
+    if (listingId) return;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -113,6 +121,7 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
   };
 
   const clearDraft = () => {
+    if (listingId) return;
     try {
       localStorage.removeItem(STORAGE_KEY);
       setData({});
@@ -124,7 +133,7 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
 
   const uploadPhoto = async (file: File): Promise<PropertyPhoto> => {
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append("file", await prepareUpload(file));
 
     const response = await fetch("/api/upload", {
       method: "POST",
@@ -132,7 +141,7 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
     });
 
     if (!response.ok) {
-      throw new Error("Failed to upload image");
+      throw new Error("No se pudo subir la imagen. Verifica su formato y vuelve a intentar.");
     }
 
     const result = await response.json();
@@ -203,8 +212,8 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
       };
 
       // Create property via API
-      const response = await fetch("/api/properties", {
-        method: "POST",
+      const response = await fetch(listingId ? "/api/properties/" + listingId : "/api/properties", {
+        method: listingId ? "PATCH" : "POST",
         headers: {
           "Content-Type": "application/json",
         },
@@ -250,6 +259,7 @@ export function PropertyListingProvider({ children }: { children: React.ReactNod
   return (
     <PropertyListingContext.Provider
       value={{
+        isEditing: Boolean(listingId),
         data,
         updateData,
         currentStep,

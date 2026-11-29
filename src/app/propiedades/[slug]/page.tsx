@@ -52,6 +52,7 @@ async function getProperty(slug: string) {
       `)
       .eq("slug", slug)
       .eq("active", true)
+      .eq("moderated", false)
       .single();
 
     if (error || !property) {

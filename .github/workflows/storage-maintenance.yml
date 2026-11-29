@@ -1,0 +1,40 @@
+name: Supabase storage maintenance
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Report eligible uploads without deleting them
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-storage-maintenance
+  cancel-in-progress: false
+
+jobs:
+  maintain:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: storage-maintenance
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --omit=dev
+      - run: node scripts/storage-maintenance.mjs
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_STORAGE_MAINTENANCE_KEY: ${{ secrets.SUPABASE_STORAGE_MAINTENANCE_KEY }}
+          STORAGE_WARNING_BYTES: ${{ vars.STORAGE_WARNING_BYTES }}
+          STORAGE_DRY_RUN: ${{ (github.event_name == 'schedule' && vars.STORAGE_CLEANUP_ENABLED == 'true' || github.event_name == 'workflow_dispatch' && !inputs.dry_run) && 'false' || 'true' }}

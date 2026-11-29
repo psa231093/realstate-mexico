@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { optimizeImage } from "@/lib/image-processing";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit, getClientIP, RATE_LIMITS, rateLimitHeaders } from "@/lib/rate-limit";
 
@@ -27,41 +28,19 @@ export async function POST(request: NextRequest) {
     }
 
     const formData = await request.formData();
-    const file = formData.get("file") as File;
-
-    if (!file) {
-      return NextResponse.json(
-        { error: "No file provided" },
-        { status: 400 }
-      );
+    let image;
+    try {
+      image = await optimizeImage(formData.get("file"));
+    } catch {
+      return NextResponse.json({ error: "No se pudo procesar la imagen. Usa JPG, PNG, WebP o GIF." }, { status: 400 });
     }
-
-    // Validate file type
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-    if (!allowedTypes.includes(file.type)) {
-      return NextResponse.json(
-        { error: "Invalid file type. Allowed: JPEG, PNG, WebP, GIF" },
-        { status: 400 }
-      );
-    }
-
-    // Validate file size (max 10MB)
-    const maxSize = 10 * 1024 * 1024; // 10MB
-    if (file.size > maxSize) {
-      return NextResponse.json(
-        { error: "File too large. Maximum size is 10MB" },
-        { status: 400 }
-      );
-    }
-
-    // Generate unique filename
-    const fileExt = file.name.split(".").pop();
-    const fileName = `${user.id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+    const fileName = `${user.id}/${crypto.randomUUID()}.webp`;
 
     // Upload to Supabase Storage
     const { data, error } = await supabase.storage
       .from("property-images")
-      .upload(fileName, file, {
+      .upload(fileName, image, {
+        contentType: "image/webp",
         cacheControl: "3600",
         upsert: false,
       });
@@ -116,7 +95,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Only allow deleting own images
-    if (!path.startsWith(user.id)) {
+    if (!path.startsWith(`${user.id}/`)) {
       return NextResponse.json(
         { error: "Forbidden" },
         { status: 403 }
